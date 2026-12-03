@@ -32,6 +32,7 @@ uv run --no-sync python scripts/pipeline/stage_04_validate.py --project working/
 The build uses the [canonical manuscript](manuscript/README.md) and the
 checked-in architecture diagram. It needs no downloaded geospatial inputs.
 In `"$project_copy"`, inspect `output/pdf/cascadia_combined.pdf` and
-`output/web/index.html` for all sections, citations, and the workflow figure.
+`output/web/index.html` for all sections, citations, and the workflow figure. The HTML uses sibling
+files under `output/`, so retain that directory when moving the web output.
 Review the validation report and rendered provenance under `output/reports/`.
 The [usage guide](usage.md) has the standalone software checks.
