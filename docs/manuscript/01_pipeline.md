@@ -1,8 +1,8 @@
 # Pipeline and data contracts
 
-Acquisition retrieves files from configured endpoints and keeps local
-records so unchanged inputs can be reused. The earthquake source uses the
-USGS GeoJSON feed [@usgs-feed]. Processing normalizes supported inputs to
+Acquisition downloads files from configured endpoints and reuses existing
+local files unless a fresh download is requested. The earthquake source
+uses the USGS GeoJSON feed [@usgs-feed]. Processing normalizes supported inputs to
 WGS 84 and removes null and duplicate geometries. H3 assigns a cell key
 to each point or supplies a polygon cover for supported polygon inputs
 [@h3-docs]. Cell-level aggregation uses the configured value column.

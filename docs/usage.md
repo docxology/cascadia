@@ -40,7 +40,7 @@ logs failed expressions and can continue with the remaining columns.
 | Surface | Behavior |
 | --- | --- |
 | `data/raw/` | Acquired source files |
-| `data/cache/` | Local acquisition and processing records |
+| `data/cache/` | Local processing records |
 | `data/processed/<source>_processed.h3` | CSV with H3 cell IDs and aggregated values |
 | `data/processed/integrated_dataset.geojson` | Integrated H3 cell geometries and source columns |
 | `data/processed/layers/` | Separate GeoJSON layers written by the Python layer-export API and discovered by the dashboard |
