@@ -124,14 +124,6 @@ class DataProcessor:
                 gdf = gdf[gdf['mag'].notnull()]
                 gdf = gdf[gdf['mag'] >= 0]
 
-        elif source_name == 'us_states':
-            # Clean US states data
-            # Add population density if not present (placeholder)
-            if 'density' not in gdf.columns:
-                # Use area as proxy for density calculation
-                gdf['area'] = gdf.geometry.area
-                gdf['density'] = 1000 / (gdf['area'] + 1)  # Placeholder calculation
-
         return gdf
 
     def process_data_source(self, data_source_name: str,
