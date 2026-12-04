@@ -1,7 +1,6 @@
 # cascadia — Agent Guide
 
-Local-only lane view in the template workspace; never commit template-side files
-from here. This repository is the published `docxology/cascadia`.
+This guide applies to the standalone `docxology/cascadia` repository.
 
 ## What this is
 
@@ -24,15 +23,17 @@ integrate layers, and view in a Dash dashboard with toggleable layers.
 
 ## Gotchas
 
-- The suite is run with `uv run pytest tests/`; no coverage percentage is measured, so do not claim one.
+- Use the locked test command below. The suite does not measure coverage.
 - Do not commit anything under `data/`.
 - `__pycache__` dirs are out of scope for documentation.
 
 ## Verify
 
+Use the locked environment described in the [usage guide](docs/usage.md).
+
 ```bash
-uv sync --locked --python 3.13
-uv run --no-sync --python 3.13 pytest tests/
+uv sync --locked --python 3.15
+uv run --no-sync --python 3.15 pytest tests/
 ```
 
 See the [documentation index](docs/README.md) and the [pinned manuscript build](docs/manuscript-build.md).

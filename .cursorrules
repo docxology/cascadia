@@ -8,8 +8,9 @@
 - **Documentation**: Use understated, "show not tell" documentation style
 
 ## Code Standards
-- **Python 3**: Use python3 for all scripts
-- **Real Data**: No mock methods, always use real data analysis
+- Run Python in the locked environment documented in `docs/usage.md`.
+- Use local geospatial fixtures and synthetic inputs. Acquisition and CLI status
+  tests isolate network and processing outcomes with mocks.
 - **Professional Code**: Functional, intelligent, wise, modular, concise, elegant
 - **Clear Reasoning**: Well-documented, interpretable code with comprehensive rationale
 
@@ -44,11 +45,11 @@ cascadia/
 ```
 
 ## Testing Requirements
-- Run `uv run pytest tests/` before claiming the suite passes; coverage is not
-  measured in this repo, so do not cite a percentage
+- Run the locked test command in `AGENTS.md` before reporting test results.
+  The suite does not measure coverage.
 - Tests must correspond to source files (test_*.py for src/*.py)
 - Integration tests for data flow pipelines
-- Performance tests for H3 operations
+- Profile the offline workflow using the command in `docs/usage.md`.
 
 ## Development Workflow
 1. Plan modular structure with clear interfaces
