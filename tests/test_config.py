@@ -96,3 +96,11 @@ class TestConfig:
         processed_path = config.get_processed_data_path('population')
         assert 'population_processed.h3' in str(processed_path)
         assert processed_path.parent == config.processed_data_dir
+
+def test_state_table_path_excludes_legacy_proxy(tmp_path):
+    config = Config()
+    config.processed_data_dir = tmp_path
+    legacy = tmp_path / "us_states_processed.h3"
+    legacy.write_text("h3_index,value\nexample,1000\n")
+    assert not config.get_processed_data_path("us_states").exists()
+    assert config.get_processed_data_path("earthquakes").name == "earthquakes_processed.h3"

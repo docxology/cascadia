@@ -73,8 +73,12 @@ when exploring large polygon inputs to control the number of cells.
 
 An outer join fills missing values with zero. Preserve missingness in any
 analysis that needs to distinguish a measurement of zero from an absent source.
-The fallback State density is a placeholder, and aggregated earthquake
-magnitudes are software output values. See the [manuscript's scope](manuscript/03_scope.md)
+State boundaries need a source-supplied `density` column for the default
+processing command. A missing column makes processing fail. The processor
+and integrator use `us_states_source_values_processed.h3` for new state
+tables. Older `us_states_processed.h3` files may contain a geographic-area
+proxy. Regenerate the state table and any exported layers before reusing them.
+Aggregated earthquake magnitudes are software output values. See the [manuscript's scope](manuscript/03_scope.md)
 and the [backlog](../TODO.md) before treating outputs as measurements.
 
 The [custom-processing example](examples/custom_processing.py) sketches how to

@@ -72,6 +72,9 @@ class Config:
 
     def get_processed_data_path(self, data_source: str) -> Path:
         """Get processed data file path for a data source."""
+        if data_source == "us_states":
+            # Earlier state tables may contain an area proxy stored as density.
+            return self.processed_data_dir / "us_states_source_values_processed.h3"
         return self.processed_data_dir / f"{data_source}_processed.h3"
 
 # Global configuration instance
