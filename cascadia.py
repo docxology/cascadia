@@ -197,7 +197,9 @@ Examples:
         acquire_data(args.sources, args.force)
 
     elif args.command == 'process':
-        process_data(args.sources, args.force)
+        results = process_data(args.sources, args.force)
+        if any(table is None for table in results.values()):
+            raise SystemExit(1)
 
     elif args.command == 'integrate':
         composite_metrics = {}
