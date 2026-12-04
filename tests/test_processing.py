@@ -285,3 +285,10 @@ class TestDataProcessor:
 
                 assert len(results) == 2
                 assert mock_process.call_count == 2
+
+def test_state_cleaning_preserves_supplied_values_without_inventing_density():
+    processor = DataProcessor()
+    boundaries = gpd.GeoDataFrame({"state": ["Example"]}, geometry=[Point(0, 0)], crs="EPSG:4326")
+    assert "density" not in processor._source_specific_cleaning(boundaries, "us_states")
+    boundaries["density"] = 42.0
+    assert processor._source_specific_cleaning(boundaries, "us_states")["density"].tolist() == [42.0]
