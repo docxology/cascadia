@@ -32,8 +32,8 @@ integrate layers, and view in a Dash dashboard with toggleable layers.
 Use the locked environment described in the [usage guide](docs/usage.md).
 
 ```bash
-uv sync --locked --python 3.15
-uv run --no-sync --python 3.15 pytest tests/
+uv sync --locked --python 3.15.2
+uv run --no-sync --python 3.15.2 pytest tests/
 ```
 
 See the [documentation index](docs/README.md) and the [pinned manuscript build](docs/manuscript-build.md).

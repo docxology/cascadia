@@ -1,20 +1,20 @@
 # Install and use Cascadia
 
 Run commands from the checkout root with uv. The commands use the committed
-lockfile and CPython 3.15, the version selected by `.python-version`. On Linux
+lockfile and CPython 3.15.2, the version selected by `.python-version`. On Linux
 x86-64, you can also use CPython 3.14 or 3.13 with the same lockfile. Specify
 the same `--python` version for `uv sync` and `uv run`.
 
 ```sh
-uv sync --locked --python 3.15
-uv run --no-sync --python 3.15 python cascadia.py --help
-uv run --no-sync --python 3.15 pytest tests/
+uv sync --locked --python 3.15.2
+uv run --no-sync --python 3.15.2 python cascadia.py --help
+uv run --no-sync --python 3.15.2 pytest tests/
 ```
 
 ## Try the offline example
 
 ```sh
-uv run --no-sync --python 3.15 python -m docs.examples.basic_workflow
+uv run --no-sync --python 3.15.2 python -m docs.examples.basic_workflow
 ```
 
 The example passes two synthetic point layers through the H3 aggregator and
@@ -25,7 +25,7 @@ To profile the same command with Python's built-in profiler, sort by cumulative
 time to see both import time and the cost of the workflow.
 
 ```sh
-uv run --no-sync --python 3.15 python -m cProfile -s cumulative -m docs.examples.basic_workflow
+uv run --no-sync --python 3.15.2 python -m cProfile -s cumulative -m docs.examples.basic_workflow
 ```
 
 ## Run the CLI on configured inputs
@@ -37,9 +37,9 @@ status 1 if any source fails to produce a table. These example commands use the 
 [`src/utils/config.py`](../src/utils/config.py).
 
 ```sh
-uv run --no-sync --python 3.15 python cascadia.py acquire --sources earthquakes
-uv run --no-sync --python 3.15 python cascadia.py process --sources earthquakes
-uv run --no-sync --python 3.15 python cascadia.py integrate --sources earthquakes
+uv run --no-sync --python 3.15.2 python cascadia.py acquire --sources earthquakes
+uv run --no-sync --python 3.15.2 python cascadia.py process --sources earthquakes
+uv run --no-sync --python 3.15.2 python cascadia.py integrate --sources earthquakes
 ```
 
 Acquisition depends on availability and schema compatibility at the upstream
@@ -58,7 +58,7 @@ logs failed expressions and can continue with the remaining columns.
 Export layers after integration using the same Python environment.
 
 ```sh
-uv run --no-sync --python 3.15 python - <<'PY'
+uv run --no-sync --python 3.15.2 python - <<'PY'
 from src.data.integration import DataIntegrator
 
 integrator = DataIntegrator()
@@ -67,7 +67,7 @@ if dataset is None:
     raise SystemExit("Process the earthquakes source first")
 integrator.export_data_layers(dataset)
 PY
-uv run --no-sync --python 3.15 python cascadia.py dashboard --host 127.0.0.1 --port 8050
+uv run --no-sync --python 3.15.2 python cascadia.py dashboard --host 127.0.0.1 --port 8050
 ```
 
 Open `http://127.0.0.1:8050` and select an exported layer. The dashboard also
