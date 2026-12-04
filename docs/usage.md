@@ -23,7 +23,8 @@ layers in a temporary directory. The example uses no live data.
 
 The `acquire`, `process`, and `integrate` commands accept the sources
 `earthquakes`, `us_states`, and `world_cities`. Unknown names exit with
-status 2. These example commands use the public USGS feed configured in
+status 2. The process command attempts each requested source and exits with
+status 1 if any source fails to produce a table. These example commands use the public USGS feed configured in
 [`src/utils/config.py`](../src/utils/config.py).
 
 ```sh
