@@ -9,8 +9,11 @@ to each point or supplies a polygon cover for supported polygon inputs
 
 ![Cascadia moves from cached acquisition through H3 processing and integration to separately exported layers in Dash.](../../output/figures/cascadia-overview.png){#fig:cascadia-overview}
 
-The integrator joins processed data by the `h3_index` key and prefixes the
-value column with its source name. It reconstructs cell geometries in the
-integrated GeoJSON and can export numeric columns as separate GeoJSON files.
+By default the integrator outer-joins loaded source tables on `h3_index`
+and renames each table’s `value` column to `<source>_value`. It fills missing
+values in the joined table with zero, so an output zero may represent a
+missing input rather than an observed zero. The integrator reconstructs cell
+geometries in the integrated GeoJSON and can export eligible numeric columns
+as separate GeoJSON files.
 The Dash interface [@dash-docs] discovers these layer files and exposes
 them through map controls.

@@ -33,7 +33,11 @@ uv run --no-sync --python 3.15.2 python -m cProfile -s cumulative -m docs.exampl
 The `acquire`, `process`, and `integrate` commands accept the sources
 `earthquakes`, `us_states`, and `world_cities`. Unknown names exit with
 status 2. The process command attempts each requested source and exits with
-status 1 if any source fails to produce a table. These example commands use the public USGS feed configured in
+status 1 if any source fails to produce a table. Acquisition can log failed
+sources and exit successfully. Integration can skip missing processed sources
+or log that no dataset was produced and exit successfully. For those two
+commands, inspect the log and expected outputs before treating the run as
+complete. These example commands use the public USGS feed configured in
 [`src/utils/config.py`](../src/utils/config.py).
 
 ```sh
@@ -80,8 +84,12 @@ includes illustrative sample data.
 Reprocess with `--force` after changing resolution. Use a lower resolution
 when exploring large polygon inputs to control the number of cells.
 
-An outer join fills missing values with zero. Preserve missingness in any
-analysis that needs to distinguish a measurement of zero from an absent source.
+Integration defaults to an outer join across loaded source tables on
+`h3_index`, and then fills missing values in the merged table with zero.
+A zero in integrated output can therefore reflect a missing source value.
+Use the input tables when an analysis needs to preserve that distinction.
+The [API index](api/README.md#integration-defaults) describes the join and
+output contract.
 State boundaries need a source-supplied `density` column for the default
 processing command. A missing column makes processing fail. The processor
 and integrator use `us_states_source_values_processed.h3` for new state
