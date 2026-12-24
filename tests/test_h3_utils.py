@@ -3,7 +3,7 @@
 import pytest
 import pandas as pd
 import geopandas as gpd
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point, Polygon, MultiPolygon
 import h3
 
 from src.utils.h3_utils import H3Processor
@@ -212,3 +212,41 @@ class TestH3Processor:
 
         with pytest.raises(ValueError, match="Unsupported aggregation function"):
             processor.aggregate_points_to_h3(gdf, 'value', 'unsupported_func')
+
+    def test_polygon_to_h3_cells_handles_multipolygon(self):
+        """A MultiPolygon must yield the union of its parts' H3 cells."""
+        processor = H3Processor()
+        part_one = Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])
+        part_two = Polygon([(2, 0), (3, 0), (3, 1), (2, 1)])
+        multipolygon = MultiPolygon([part_one, part_two])
+
+        cells = processor.polygon_to_h3_cells(multipolygon)
+        expected = set(processor.polygon_to_h3_cells(part_one))
+        expected |= set(processor.polygon_to_h3_cells(part_two))
+
+        assert len(cells) == len(expected)
+        assert set(cells) == expected
+
+    def test_aggregate_polygons_to_h3_with_multipolygon(self):
+        """Aggregating a MultiPolygon keeps the cells from every part."""
+        processor = H3Processor()
+        part_one = Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])
+        part_two = Polygon([(2, 0), (3, 0), (3, 1), (2, 1)])
+        multipolygon = MultiPolygon([part_one, part_two])
+
+        gdf = gpd.GeoDataFrame({'value': [100]}, geometry=[multipolygon])
+        result_df = processor.aggregate_polygons_to_h3(gdf, 'value', 'sum')
+
+        expected = set(processor.polygon_to_h3_cells(part_one))
+        expected |= set(processor.polygon_to_h3_cells(part_two))
+        assert set(result_df['h3_index']) == expected
+
+    def test_aggregate_polygons_to_h3_empty_result(self):
+        """An unsupported geometry returns an empty table instead of raising."""
+        processor = H3Processor()
+
+        gdf = gpd.GeoDataFrame({'value': [10]}, geometry=[Point(0, 0)])
+        result_df = processor.aggregate_polygons_to_h3(gdf, 'value', 'sum')
+
+        assert result_df.empty
+        assert list(result_df.columns) == ['h3_index', 'value']

@@ -253,3 +253,46 @@ class TestDataAcquirer:
 
             info = acquirer.get_data_info('unknown_source')
             assert info is None
+
+    @patch('src.data.acquisition.time.sleep')
+    @patch('src.data.acquisition.requests.Session.get')
+    def test_invalid_download_is_removed_and_reacquired(self, mock_get, mock_sleep):
+        """An invalid download must be removed so a later acquisition retries."""
+        def make_response(content):
+            response = Mock()
+            response.iter_content.return_value = [content]
+            response.ok = True
+            response.status_code = 200
+            response.headers = {
+                'content-type': 'application/json',
+                'content-length': str(len(content))
+            }
+            return response
+
+        invalid = make_response(b'not valid json')
+        valid = make_response(b'{"type": "FeatureCollection", "features": []}')
+        mock_get.side_effect = [invalid, invalid, valid]
+
+        acquirer = DataAcquirer()
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            destination = Path(tmp_dir) / "test.geojson"
+            with patch('src.data.acquisition.config') as mock_config:
+                mock_config.data_sources = {
+                    'test_source': {
+                        'url': 'http://example.com/test.geojson',
+                        'format': 'geojson'
+                    }
+                }
+                mock_config.get_raw_data_path.return_value = destination
+                mock_config.max_download_retries = 2
+
+                first = acquirer.acquire_data_source('test_source')
+                assert first is None
+                assert not destination.exists()
+
+                second = acquirer.acquire_data_source('test_source')
+                assert second == destination
+                assert destination.exists()
+
+        assert mock_get.call_count == 3

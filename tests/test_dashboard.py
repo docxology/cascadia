@@ -12,6 +12,15 @@ from shapely.geometry import Polygon
 
 from src.visualization.dashboard import CascadiaDashboard
 
+
+def _find_callback(dashboard, name):
+    for entry in dashboard.app.callback_map.values():
+        callback = entry['callback']
+        if getattr(callback, '__name__', '') == name:
+            return getattr(callback, '__wrapped__', callback)
+    raise AssertionError(f"Callback {name!r} not registered")
+
+
 class TestCascadiaDashboard:
     """Test cases for the CascadiaDashboard class."""
 
@@ -189,3 +198,62 @@ class TestCascadiaDashboard:
             return False
 
         assert find_map_component(layout)
+
+    def test_toggle_checklist_controls_map_layers(self):
+        """Unchecking or re-checking layers must update the rendered map."""
+        dashboard = CascadiaDashboard()
+        gdf = gpd.GeoDataFrame({
+            'h3_index': ['8928308280fffff'],
+            'value': [100],
+            'geometry': [Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])]
+        })
+        layer_data = {
+            'population': json.dumps(gdf.__geo_interface__),
+            'infrastructure': json.dumps(gdf.__geo_interface__)
+        }
+        update_map = _find_callback(dashboard, 'update_map')
+
+        one = update_map(['population'], json.dumps(layer_data))
+        assert len(one.data) == 1
+        assert one.data[0].name == 'Population'
+
+        both = update_map(['population', 'infrastructure'], json.dumps(layer_data))
+        assert len(both.data) == 2
+
+        none = update_map([], json.dumps(layer_data))
+        assert none.data == ()
+
+    def test_reset_button_callback_restores_default_selection(self):
+        """The Reset Layers button must restore every default layer."""
+        dashboard = CascadiaDashboard()
+        gdf = gpd.GeoDataFrame({
+            'h3_index': ['8928308280fffff'],
+            'value': [100],
+            'geometry': [Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])]
+        })
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            layers_dir = Path(tmp_dir) / "layers"
+            layers_dir.mkdir()
+            gdf.to_file(layers_dir / "population_layer.geojson", driver='GeoJSON')
+            gdf.to_file(layers_dir / "infrastructure_layer.geojson", driver='GeoJSON')
+
+            with patch('src.visualization.dashboard.config') as mock_config:
+                mock_config.processed_data_dir = Path(tmp_dir)
+
+                assert any(
+                    any(
+                        input_spec['id'] == 'reset-button'
+                        for input_spec in entry['inputs']
+                    )
+                    for entry in dashboard.app.callback_map.values()
+                )
+
+                load_selection = _find_callback(dashboard, 'load_layer_selection')
+                stored, options, selected = load_selection(1, 1)
+
+                assert stored
+                assert {option['value'] for option in options} == {
+                    'population', 'infrastructure'
+                }
+                assert set(selected) == {'population', 'infrastructure'}

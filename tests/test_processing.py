@@ -286,6 +286,37 @@ class TestDataProcessor:
                 assert len(results) == 2
                 assert mock_process.call_count == 2
 
+    def test_process_data_source_empty_after_cleaning(self):
+        """A source that cleans to zero rows must return None, not raise."""
+        processor = DataProcessor()
+        geojson_data = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": None,
+                    "properties": {"value": 10}
+                }
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            raw_path = Path(tmp_dir) / "population.geojson"
+            with open(raw_path, 'w') as f:
+                json.dump(geojson_data, f)
+
+            with patch('src.data.processing.config') as mock_config:
+                mock_config.data_sources = {'population': {'format': 'geojson'}}
+                mock_config.get_raw_data_path.return_value = raw_path
+                mock_config.get_cache_path.return_value = Path(tmp_dir) / "population_processed.h3"
+                mock_config.get_processed_data_path.return_value = Path(tmp_dir) / "population_processed.h3"
+
+                result_df = processor.process_data_source(
+                    'population', 'value', force_reprocess=True
+                )
+
+                assert result_df is None
+
 def test_state_cleaning_preserves_supplied_values_without_inventing_density():
     processor = DataProcessor()
     boundaries = gpd.GeoDataFrame({"state": ["Example"]}, geometry=[Point(0, 0)], crs="EPSG:4326")

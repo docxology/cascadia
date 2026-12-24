@@ -102,25 +102,28 @@ class LayerManager:
             return None
 
         try:
-            layer_file = self.layer_metadata[layer_name]['file_path']
+            layer_file = Path(self.layer_metadata[layer_name]['file_path'])
             return gpd.read_file(layer_file)
         except Exception as e:
             logger.error(f"Failed to load data for layer {layer_name}: {e}")
             return None
 
     def get_combined_layer_data(self) -> Optional[gpd.GeoDataFrame]:
-        """Get combined data for all active layers."""
+        """Get combined data for all active layers.
+
+        Output is long-form: one record per ``(layer, h3_index)`` so that
+        values from different layers covering the same H3 cell are all kept.
+        """
         if not self.active_layers:
             return None
 
         combined_gdfs = []
 
-        for layer_name in self.active_layers:
+        for layer_name in sorted(self.active_layers):
             gdf = self.get_layer_data(layer_name)
             if gdf is not None:
                 # Add layer name as a column
-                gdf['layer'] = layer_name
-                combined_gdfs.append(gdf)
+                combined_gdfs.append(gdf.assign(layer=layer_name))
 
         if not combined_gdfs:
             return None
@@ -128,10 +131,12 @@ class LayerManager:
         # Combine all layers
         combined_gdf = pd.concat(combined_gdfs, ignore_index=True)
 
-        # Group by H3 index and create composite values
+        # Keep one record per layer/H3 cell (long form)
         if 'h3_index' in combined_gdf.columns:
-            # For now, just keep the first occurrence of each H3 cell
-            combined_gdf = combined_gdf.drop_duplicates(subset=['h3_index'])
+            combined_gdf = combined_gdf.drop_duplicates(subset=['layer', 'h3_index'])
+            combined_gdf = combined_gdf.sort_values(
+                ['layer', 'h3_index'], kind='stable'
+            ).reset_index(drop=True)
 
         return combined_gdf
 
@@ -182,7 +187,14 @@ class LayerManager:
                 state = json.load(f)
 
             self.active_layers = set(state.get('active_layers', []))
-            self.layer_metadata = state.get('layer_metadata', {})
+            metadata = state.get('layer_metadata', {})
+            # JSON stores paths as strings; restore them to Path objects so
+            # consumers such as validate_layer_data can use them directly.
+            for layer_metadata in metadata.values():
+                file_path = layer_metadata.get('file_path')
+                if isinstance(file_path, str):
+                    layer_metadata['file_path'] = Path(file_path)
+            self.layer_metadata = metadata
 
             logger.info(f"Loaded layer state from {state_file}")
             return True
@@ -224,7 +236,8 @@ class LayerManager:
         metadata = self.layer_metadata[layer_name]
 
         # Check if file exists
-        if not metadata['file_path'].exists():
+        file_path = Path(metadata['file_path'])
+        if not file_path.exists():
             validation_result['issues'].append('Layer file does not exist')
             return validation_result
 

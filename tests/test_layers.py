@@ -396,3 +396,68 @@ class TestLayerManager:
 
         finally:
             tmp_path.unlink()
+
+    def test_state_round_trip_restores_path_and_validation(self):
+        """A saved state round trip must keep layers readable and validatable."""
+        manager = LayerManager()
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            layer_path = Path(tmp_dir) / "population_layer.geojson"
+            state_path = Path(tmp_dir) / "layer_state.json"
+
+            gdf = gpd.GeoDataFrame({
+                'h3_index': ['8928308280fffff'],
+                'value': [100],
+                'geometry': [Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])]
+            })
+            gdf.to_file(layer_path, driver='GeoJSON')
+
+            manager.active_layers = {'population'}
+            manager.layer_metadata = {
+                'population': {'file_path': layer_path, 'feature_count': 1}
+            }
+
+            assert manager.save_layer_state(state_path) is True
+
+            restored = LayerManager()
+            assert restored.load_layer_state(state_path) is True
+            assert isinstance(restored.layer_metadata['population']['file_path'], Path)
+            assert restored.get_layer_data('population') is not None
+            assert restored.validate_layer_data('population')['is_valid'] is True
+
+    def test_combined_layers_preserve_shared_h3_cells(self):
+        """Two layers covering the same H3 cell must both retain their values."""
+        manager = LayerManager()
+        shared_h3 = '8928308280fffff'
+
+        population = gpd.GeoDataFrame({
+            'h3_index': [shared_h3],
+            'value': [10],
+            'geometry': [Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])]
+        })
+        infrastructure = gpd.GeoDataFrame({
+            'h3_index': [shared_h3],
+            'value': [20],
+            'geometry': [Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])]
+        })
+        layers = {
+            'population': population,
+            'infrastructure': infrastructure
+        }
+
+        manager.active_layers = {'population', 'infrastructure'}
+        manager.layer_metadata = {
+            'population': {'file_path': Path('/path/to/population_layer.geojson')},
+            'infrastructure': {'file_path': Path('/path/to/infrastructure_layer.geojson')}
+        }
+
+        with patch.object(manager, 'get_layer_data', side_effect=lambda name: layers[name]):
+            combined = manager.get_combined_layer_data()
+
+        assert combined is not None
+        assert len(combined) == 2
+        assert set(zip(combined['layer'], combined['value'])) == {
+            ('population', 10),
+            ('infrastructure', 20),
+        }
+        assert combined['layer'].tolist() == sorted(combined['layer'].tolist())

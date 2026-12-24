@@ -102,6 +102,10 @@ class DataAcquirer:
                     else:
                         download_info['error'] = "File validation failed"
                         logger.error(f"File validation failed for {destination}")
+                        # Do not leave invalid content at the destination or a
+                        # later run will reuse it as if the download succeeded.
+                        if destination.exists():
+                            destination.unlink()
 
                 if attempt < max_retries - 1:
                     logger.warning(f"Download attempt {attempt + 1} failed, retrying...")

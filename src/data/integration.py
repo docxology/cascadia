@@ -11,6 +11,17 @@ from ..utils.h3_utils import H3Processor
 
 logger = logging.getLogger(__name__)
 
+
+class CompositeMetricError(ValueError):
+    """Raised when one or more requested composite metrics cannot be computed."""
+
+    def __init__(self, failures: Dict[str, str], partial_df: Optional[pd.DataFrame] = None):
+        self.failures = failures
+        self.partial_df = partial_df
+        details = "; ".join(f"{name}: {error}" for name, error in failures.items())
+        super().__init__(f"Failed to create composite metric(s): {details}")
+
+
 class DataIntegrator:
     """Integrates multiple data sources into unified datasets for visualization."""
 
@@ -64,8 +75,15 @@ class DataIntegrator:
 
     def create_composite_metrics(self, merged_df: pd.DataFrame,
                                 metrics: Dict[str, str]) -> pd.DataFrame:
-        """Create composite metrics from merged data."""
+        """Create composite metrics from merged data.
+
+        Every requested metric is attempted. If any fail, a
+        :class:`CompositeMetricError` is raised after all metrics have been
+        attempted, carrying both the failure reasons and the partially
+        updated data frame.
+        """
         df = merged_df.copy()
+        failures: Dict[str, str] = {}
 
         for metric_name, expression in metrics.items():
             try:
@@ -73,7 +91,11 @@ class DataIntegrator:
                 df[metric_name] = df.eval(expression)
                 logger.info(f"Created composite metric: {metric_name}")
             except Exception as e:
+                failures[metric_name] = str(e)
                 logger.error(f"Failed to create metric {metric_name}: {e}")
+
+        if failures:
+            raise CompositeMetricError(failures, partial_df=df)
 
         return df
 
@@ -125,7 +147,11 @@ class DataIntegrator:
 
         # Add composite metrics if specified
         if composite_metrics:
-            merged_df = self.create_composite_metrics(merged_df, composite_metrics)
+            try:
+                merged_df = self.create_composite_metrics(merged_df, composite_metrics)
+            except CompositeMetricError as e:
+                logger.error(f"Aborting integration: {e}")
+                return None
 
         # Normalize data if specified
         if normalize_columns:

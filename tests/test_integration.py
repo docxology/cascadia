@@ -10,7 +10,7 @@ import pandas as pd
 import geopandas as gpd
 from shapely.geometry import Polygon
 
-from src.data.integration import DataIntegrator
+from src.data.integration import CompositeMetricError, DataIntegrator
 from src.utils.config import config
 
 class TestDataIntegrator:
@@ -120,6 +120,63 @@ class TestDataIntegrator:
         assert 'average_value' in result_df.columns
         assert result_df['total_value'].iloc[0] == 250  # 100 + 150
         assert result_df['average_value'].iloc[0] == 125.0  # (100 + 150) / 2
+
+    def test_create_composite_metrics_failure_is_explicit(self):
+        """Test that a failed metric raises instead of being silently ignored."""
+        integrator = DataIntegrator()
+
+        df = pd.DataFrame({
+            'h3_index': ['8928308280fffff'],
+            'source1_value': [100]
+        })
+
+        with pytest.raises(CompositeMetricError) as excinfo:
+            integrator.create_composite_metrics(df, {'broken': 'no_such_column + 1'})
+
+        assert 'broken' in excinfo.value.failures
+        assert 'broken' not in df.columns
+
+    def test_create_composite_metrics_keeps_valid_metrics_on_failure(self):
+        """Test that valid independent metrics are still evaluated on failure."""
+        integrator = DataIntegrator()
+
+        df = pd.DataFrame({
+            'h3_index': ['8928308280fffff'],
+            'source1_value': [100]
+        })
+
+        metrics = {
+            'valid': 'source1_value + 1',
+            'broken': 'no_such_column + 1'
+        }
+
+        with pytest.raises(CompositeMetricError) as excinfo:
+            integrator.create_composite_metrics(df, metrics)
+
+        assert 'valid' in excinfo.value.partial_df.columns
+        assert 'broken' not in excinfo.value.partial_df.columns
+
+    def test_create_visualization_dataset_skips_export_on_metric_failure(self):
+        """Test that a failed metric prevents a successful export."""
+        integrator = DataIntegrator()
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            source_path = Path(tmp_dir) / "source1_processed.h3"
+            pd.DataFrame({
+                'h3_index': ['8928308280fffff'],
+                'value': [100]
+            }).to_csv(source_path, index=False)
+
+            with patch('src.data.integration.config') as mock_config:
+                mock_config.get_processed_data_path.return_value = source_path
+                mock_config.processed_data_dir = Path(tmp_dir)
+
+                gdf = integrator.create_visualization_dataset(
+                    ['source1'], {'broken': 'no_such_column + 1'}
+                )
+
+                assert gdf is None
+                assert not (Path(tmp_dir) / "integrated_dataset.geojson").exists()
 
     def test_normalize_data_minmax(self):
         """Test data normalization using min-max scaling."""
