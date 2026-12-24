@@ -1,7 +1,7 @@
 """Interactive dashboard module for geospatial data visualization with clickable toggle layers."""
 
 import dash
-from dash import dcc, html, Input, Output, State
+from dash import dcc, html, Input, Output
 import plotly.graph_objects as go
 import plotly.express as px
 import pandas as pd
@@ -35,7 +35,14 @@ class CascadiaDashboard:
             # Control panel
             html.Div([
                 html.H3("Layer Controls"),
-                html.Div(id='layer-toggles', children=[]),
+                html.Div(id='layer-toggles', children=[
+                    dcc.Checklist(
+                        id='layer-checklist',
+                        options=[],
+                        value=[],
+                        style={'display': 'flex', 'flexDirection': 'column'}
+                    )
+                ]),
                 html.Button('Update View', id='update-button',
                            style={'marginTop': 10, 'marginRight': 10}),
                 html.Button('Reset Layers', id='reset-button',
@@ -85,23 +92,22 @@ class CascadiaDashboard:
             return dash.no_update
 
         @self.app.callback(
-            [Output('layer-toggles', 'children'),
-             Output('layer-data-store', 'children'),
-             Output('main-map', 'figure'),
-             Output('data-summary', 'children')],
-            [Input('update-button', 'n_clicks')],
-            [State('layer-data-store', 'children')]
+            [Output('layer-data-store', 'children'),
+             Output('layer-checklist', 'options'),
+             Output('layer-checklist', 'value')],
+            [Input('update-button', 'n_clicks'),
+             Input('reset-button', 'n_clicks')],
+            prevent_initial_call=True
         )
-        def update_layer_toggles(n_clicks, current_layer_data):
-            """Update layer toggle controls and store layer data."""
+        def load_layer_selection(_update_clicks, _reset_clicks):
+            """Load available layer data and select every layer by default."""
             layers_dir = config.processed_data_dir / "layers"
             if not layers_dir.exists():
-                empty_fig = self.create_empty_map()
-                return [], "", empty_fig, html.P("No layer data available")
+                return "", [], []
 
-            layer_files = list(layers_dir.glob("*_layer.geojson"))
-            toggles = []
+            layer_files = sorted(layers_dir.glob("*_layer.geojson"))
             layer_data = {}
+            options = []
 
             for layer_file in layer_files:
                 layer_name = layer_file.stem.replace('_layer', '')
@@ -110,59 +116,30 @@ class CascadiaDashboard:
                 gdf = gpd.read_file(layer_file)
                 layer_data[layer_name] = gdf.to_json()
 
-                # Create toggle switch
-                toggle = html.Div([
-                    html.Label(f"{layer_name.replace('_', ' ').title()}"),
-                    dcc.Checklist(
-                        id=f'toggle-{layer_name}',
-                        options=[{'label': '', 'value': layer_name}],
-                        value=[layer_name],  # Default to enabled
-                        style={'display': 'inline-block', 'marginLeft': 10}
-                    )
-                ], style={'marginBottom': 10})
+                options.append({
+                    'label': layer_name.replace('_', ' ').title(),
+                    'value': layer_name
+                })
 
-                toggles.append(toggle)
-
-            # Create initial map with all layers
-            fig = self.create_map_figure(layer_data, list(layer_data.keys()))
-
-            # Create data summary
-            total_cells = sum(len(gpd.GeoDataFrame.from_features(json.loads(gdf_json))) for gdf_json in layer_data.values())
-            summary = html.Div([
-                html.P(f"Total H3 cells: {total_cells}"),
-                html.Ul([html.Li(f"{name.replace('_', ' ').title()}: {len(gpd.GeoDataFrame.from_features(json.loads(gdf_json)))} cells") for name, gdf_json in layer_data.items()])
-            ])
-
-            return toggles, json.dumps(layer_data), fig, summary
+            selected_layers = [option['value'] for option in options]
+            return json.dumps(layer_data), options, selected_layers
 
         @self.app.callback(
             Output('main-map', 'figure'),
-            [Input('layer-data-store', 'children'),
-             Input('update-button', 'n_clicks')]
+            [Input('layer-checklist', 'value'),
+             Input('layer-data-store', 'children')]
         )
-        def update_map(layer_data_json, n_clicks):
-            """Update the main map based on active layers."""
+        def update_map(active_layers, layer_data_json):
+            """Update the main map based on selected layers."""
             if not layer_data_json:
                 return self.create_empty_map()
 
             try:
                 layer_data = json.loads(layer_data_json)
-            except:
+            except (TypeError, ValueError):
                 return self.create_empty_map()
 
-            # Get all available layers and check their toggle states
-            active_layers = []
-            available_layers = list(layer_data.keys()) if layer_data else []
-
-            # Check each layer's toggle state (default to active if toggle not found)
-            for layer_name in available_layers:
-                # Try to get toggle value, default to active
-                toggle_id = f'toggle-{layer_name}'
-                # For now, assume all layers are active by default
-                # In a more sophisticated implementation, you'd track toggle states
-                active_layers.append(layer_name)
-
-            return self.create_map_figure(layer_data, active_layers)
+            return self.create_map_figure(layer_data, active_layers or [])
 
         @self.app.callback(
             Output('data-summary', 'children'),

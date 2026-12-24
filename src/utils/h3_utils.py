@@ -3,7 +3,7 @@
 import h3
 import pandas as pd
 import geopandas as gpd
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point, Polygon, MultiPolygon
 from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 
@@ -20,16 +20,26 @@ class H3Processor:
         return h3.latlng_to_cell(lat, lng, self.resolution)
 
     def polygon_to_h3_cells(self, geometry) -> List[str]:
-        """Convert polygon geometry to H3 cell indices."""
+        """Convert polygon or multipolygon geometry to H3 cell indices."""
         if isinstance(geometry, Polygon):
-            # Convert shapely polygon to H3 LatLngPoly format
-            coords = list(geometry.exterior.coords)
-            # Convert (lng, lat) to [(lat, lng), ...] for H3
-            h3_coords = [(lat, lng) for lng, lat in coords]
-            h3_poly = h3.LatLngPoly(h3_coords)
-            cells = h3.polygon_to_cells(h3_poly, self.resolution)
-            return cells
+            return self._shapely_polygon_to_h3_cells(geometry)
+        if isinstance(geometry, MultiPolygon):
+            cells = set()
+            for part in geometry.geoms:
+                cells.update(self._shapely_polygon_to_h3_cells(part))
+            return sorted(cells)
         return []
+
+    def _shapely_polygon_to_h3_cells(self, polygon: Polygon) -> List[str]:
+        """Convert a single shapely polygon (including holes) to H3 cells."""
+        # Convert (lng, lat) to [(lat, lng), ...] for H3
+        outer = [(lat, lng) for lng, lat in polygon.exterior.coords]
+        holes = [
+            [(lat, lng) for lng, lat in ring.coords]
+            for ring in polygon.interiors
+        ]
+        h3_poly = h3.LatLngPoly(outer, *holes)
+        return list(h3.polygon_to_cells(h3_poly, self.resolution))
 
     def h3_to_geometry(self, h3_index: str) -> Polygon:
         """Convert H3 index to polygon geometry."""
@@ -88,7 +98,10 @@ class H3Processor:
                     'value': value
                 })
 
-        result_df = pd.DataFrame(h3_data)
+        result_df = pd.DataFrame(h3_data, columns=['h3_index', 'value'])
+
+        if result_df.empty:
+            return result_df
 
         # Aggregate by H3 index
         if aggregation_func == 'sum':

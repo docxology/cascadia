@@ -209,7 +209,9 @@ Examples:
                     key, expression = metric.split('=', 1)
                     composite_metrics[key.strip()] = expression.strip()
 
-        integrate_data(args.sources, composite_metrics)
+        result = integrate_data(args.sources, composite_metrics)
+        if result is None:
+            raise SystemExit(1)
 
     elif args.command == 'dashboard':
         run_dashboard(args.host, args.port, args.debug)

@@ -152,6 +152,10 @@ class DataProcessor:
         # Clean data
         gdf = self.clean_geospatial_data(gdf, data_source_name)
 
+        if gdf.empty:
+            logger.error(f"No features remain in {data_source_name} after cleaning")
+            return None
+
         # Determine value column if not specified
         if value_column is None:
             source_config = config.data_sources.get(data_source_name, {})
