@@ -10,7 +10,7 @@ import logging
 from ..utils.config import config
 from ..utils.h3_utils import H3Processor
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(f"cascadia.{__name__}")
 
 class DataProcessor:
     """Processes geospatial data with H3 integration and caching."""
@@ -175,14 +175,47 @@ class DataProcessor:
             return None
 
         # Process based on geometry type
-        if gdf.geometry.iloc[0].geom_type == 'Point':
-            result_df = self.h3_processor.aggregate_points_to_h3(
-                gdf, value_column, aggregation_func
+        geometry_types = set(gdf.geometry.geom_type)
+        supported_types = {'Point', 'Polygon', 'MultiPolygon'}
+        unsupported_types = sorted(geometry_types - supported_types)
+        if unsupported_types:
+            logger.error(
+                f"Unsupported geometry type(s) in {data_source_name}: "
+                f"{', '.join(unsupported_types)}"
             )
+            return None
+
+        # Aggregate each supported geometry group separately so mixed
+        # point/polygon sources keep coverage from both groups.
+        point_rows = gdf.geometry.geom_type == 'Point'
+        polygon_rows = gdf.geometry.geom_type.isin(['Polygon', 'MultiPolygon'])
+
+        result_parts = []
+        if point_rows.any():
+            result_parts.append(
+                self.h3_processor.aggregate_points_to_h3(
+                    gdf[point_rows], value_column, aggregation_func
+                )
+            )
+        if polygon_rows.any():
+            result_parts.append(
+                self.h3_processor.aggregate_polygons_to_h3(
+                    gdf[polygon_rows], value_column, aggregation_func
+                )
+            )
+
+        if len(result_parts) == 1:
+            result_df = result_parts[0]
         else:
-            result_df = self.h3_processor.aggregate_polygons_to_h3(
-                gdf, value_column, aggregation_func
-            )
+            result_df = pd.concat(result_parts, ignore_index=True)
+            if not result_df.empty:
+                result_df = result_df.groupby(
+                    'h3_index', as_index=False
+                )['value'].agg(aggregation_func)
+
+        if result_df.empty:
+            logger.error(f"No H3 cells produced for {data_source_name}")
+            return None
 
         # Save processed data
         self.save_processed_data(result_df, processed_path)

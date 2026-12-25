@@ -35,6 +35,28 @@ def _validate_sources(sources: list) -> None:
                      f"configured sources: {', '.join(sorted(known_sources))}")
         sys.exit(2)
 
+def parse_composite_metrics(metrics: list, parser: argparse.ArgumentParser) -> dict:
+    """Parse --metrics name=expression arguments, rejecting malformed entries."""
+    composite_metrics = {}
+
+    for metric in metrics or []:
+        if '=' not in metric:
+            parser.error(
+                f"Invalid --metrics argument '{metric}': expected name=expression"
+            )
+
+        key, expression = metric.split('=', 1)
+        key, expression = key.strip(), expression.strip()
+        if not key or not expression:
+            parser.error(
+                f"Invalid --metrics argument '{metric}': "
+                "name and expression must be non-empty"
+            )
+
+        composite_metrics[key] = expression
+
+    return composite_metrics
+
 def acquire_data(sources: list, force_download: bool = False):
     """Acquire data for specified sources."""
     logger.info(f"Acquiring data for sources: {sources}")
@@ -57,6 +79,7 @@ def acquire_data(sources: list, force_download: bool = False):
             logger.error(f"✗ {source_name}: Failed to acquire")
 
     logger.info(f"Acquisition complete: {successful}/{len(sources)} sources successful")
+    return results
 
 def process_data(sources: list, force_reprocess: bool = False):
     """Process data for specified sources."""
@@ -194,7 +217,9 @@ Examples:
 
     # Execute command
     if args.command == 'acquire':
-        acquire_data(args.sources, args.force)
+        results = acquire_data(args.sources, args.force)
+        if any(not path for path in results.values()):
+            raise SystemExit(1)
 
     elif args.command == 'process':
         results = process_data(args.sources, args.force)
@@ -202,12 +227,7 @@ Examples:
             raise SystemExit(1)
 
     elif args.command == 'integrate':
-        composite_metrics = {}
-        if args.metrics:
-            for metric in args.metrics:
-                if '=' in metric:
-                    key, expression = metric.split('=', 1)
-                    composite_metrics[key.strip()] = expression.strip()
+        composite_metrics = parse_composite_metrics(args.metrics, parser)
 
         result = integrate_data(args.sources, composite_metrics)
         if result is None:

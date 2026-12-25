@@ -323,3 +323,87 @@ def test_state_cleaning_preserves_supplied_values_without_inventing_density():
     assert "density" not in processor._source_specific_cleaning(boundaries, "us_states")
     boundaries["density"] = 42.0
     assert processor._source_specific_cleaning(boundaries, "us_states")["density"].tolist() == [42.0]
+
+
+def _write_features(tmp_dir, name, features):
+    path = Path(tmp_dir) / f"{name}.geojson"
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+    return path
+
+
+def test_process_data_source_mixed_point_and_polygon_keeps_both():
+    """A mixed point/polygon source must aggregate both geometry groups."""
+    processor = DataProcessor()
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [-122.4194, 37.7749]},
+            "properties": {"value": 10},
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [-0.005, -0.005], [0.005, -0.005],
+                    [0.005, 0.005], [-0.005, 0.005], [-0.005, -0.005],
+                ]],
+            },
+            "properties": {"value": 20},
+        },
+    ]
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        raw_path = _write_features(tmp_dir, "mixed", features)
+        processed_path = Path(tmp_dir) / "mixed_processed.h3"
+        cache_path = Path(tmp_dir) / "mixed_cache.json"
+
+        with patch('src.data.processing.config') as mock_config:
+            mock_config.data_sources = {'mixed': {'format': 'geojson'}}
+            mock_config.get_raw_data_path.return_value = raw_path
+            mock_config.get_cache_path.return_value = cache_path
+            mock_config.get_processed_data_path.return_value = processed_path
+
+            result_df = processor.process_data_source(
+                'mixed', 'value', force_reprocess=True
+            )
+
+    assert result_df is not None
+    assert 10 in result_df['value'].tolist()
+    assert 20 in result_df['value'].tolist()
+    assert len(result_df) > 1
+    assert result_df['h3_index'].nunique() == len(result_df)
+
+
+def test_process_data_source_unsupported_geometry_returns_none_without_writing():
+    """Unsupported geometry must fail cleanly and leave no processed artifacts."""
+    processor = DataProcessor()
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [[-122.0, 37.0], [-121.0, 38.0]],
+            },
+            "properties": {"value": 10},
+        }
+    ]
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        raw_path = _write_features(tmp_dir, "lines", features)
+        processed_path = Path(tmp_dir) / "lines_processed.h3"
+        cache_path = Path(tmp_dir) / "lines_cache.json"
+
+        with patch('src.data.processing.config') as mock_config:
+            mock_config.data_sources = {'lines': {'format': 'geojson'}}
+            mock_config.get_raw_data_path.return_value = raw_path
+            mock_config.get_cache_path.return_value = cache_path
+            mock_config.get_processed_data_path.return_value = processed_path
+
+            result_df = processor.process_data_source(
+                'lines', 'value', force_reprocess=True
+            )
+
+        assert result_df is None
+        assert not processed_path.exists()
+        assert not cache_path.exists()

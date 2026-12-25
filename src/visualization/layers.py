@@ -9,7 +9,7 @@ import logging
 
 from ..utils.config import config
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(f"cascadia.{__name__}")
 
 class LayerManager:
     """Manages visualization layers with toggle functionality."""
