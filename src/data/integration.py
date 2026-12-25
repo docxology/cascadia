@@ -9,7 +9,7 @@ import logging
 from ..utils.config import config
 from ..utils.h3_utils import H3Processor
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(f"cascadia.{__name__}")
 
 
 class CompositeMetricError(ValueError):

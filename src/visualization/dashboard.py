@@ -1,7 +1,7 @@
 """Interactive dashboard module for geospatial data visualization with clickable toggle layers."""
 
 import dash
-from dash import dcc, html, Input, Output
+from dash import dcc, html, Input, Output, State
 import plotly.graph_objects as go
 import plotly.express as px
 import pandas as pd
@@ -14,7 +14,7 @@ import logging
 from ..utils.config import config
 from ..data.integration import DataIntegrator
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(f"cascadia.{__name__}")
 
 class CascadiaDashboard:
     """Interactive dashboard with clickable toggle layers for geospatial data."""
@@ -39,7 +39,6 @@ class CascadiaDashboard:
                     dcc.Checklist(
                         id='layer-checklist',
                         options=[],
-                        value=[],
                         style={'display': 'flex', 'flexDirection': 'column'}
                     )
                 ]),
@@ -76,6 +75,29 @@ class CascadiaDashboard:
                      style={'display': 'none'})
         ])
 
+    def _load_layer_data(self) -> tuple[str, List[Dict[str, str]]]:
+        """Load discovered layer GeoJSON data and checklist options."""
+        layers_dir = config.processed_data_dir / "layers"
+        if not layers_dir.exists():
+            return "", []
+
+        layer_files = sorted(layers_dir.glob("*_layer.geojson"))
+        layer_data = {}
+        options = []
+
+        for layer_file in layer_files:
+            layer_name = layer_file.stem.replace('_layer', '')
+
+            gdf = gpd.read_file(layer_file)
+            layer_data[layer_name] = gdf.to_json()
+
+            options.append({
+                'label': layer_name.replace('_', ' ').title(),
+                'value': layer_name
+            })
+
+        return json.dumps(layer_data), options
+
     def setup_callbacks(self):
         """Set up dashboard callbacks for interactivity."""
 
@@ -92,37 +114,40 @@ class CascadiaDashboard:
             return dash.no_update
 
         @self.app.callback(
-            [Output('layer-data-store', 'children'),
-             Output('layer-checklist', 'options'),
-             Output('layer-checklist', 'value')],
-            [Input('update-button', 'n_clicks'),
-             Input('reset-button', 'n_clicks')],
+            [Output('layer-data-store', 'children', allow_duplicate=True),
+             Output('layer-checklist', 'options', allow_duplicate=True),
+             Output('layer-checklist', 'value', allow_duplicate=True)],
+            Input('update-button', 'n_clicks'),
+            State('layer-checklist', 'value'),
             prevent_initial_call=True
         )
-        def load_layer_selection(_update_clicks, _reset_clicks):
-            """Load available layer data and select every layer by default."""
-            layers_dir = config.processed_data_dir / "layers"
-            if not layers_dir.exists():
-                return "", [], []
+        def update_layer_selection(_update_clicks, current_selection):
+            """Reload layer data while preserving the current selection."""
+            layer_data_json, options = self._load_layer_data()
+            available = [option['value'] for option in options]
 
-            layer_files = sorted(layers_dir.glob("*_layer.geojson"))
-            layer_data = {}
-            options = []
+            if current_selection is None:
+                # Initial load: select every discovered layer.
+                selected_layers = available
+            else:
+                selected_layers = [
+                    layer for layer in current_selection if layer in available
+                ]
 
-            for layer_file in layer_files:
-                layer_name = layer_file.stem.replace('_layer', '')
+            return layer_data_json, options, selected_layers
 
-                # Load layer data
-                gdf = gpd.read_file(layer_file)
-                layer_data[layer_name] = gdf.to_json()
-
-                options.append({
-                    'label': layer_name.replace('_', ' ').title(),
-                    'value': layer_name
-                })
-
+        @self.app.callback(
+            [Output('layer-data-store', 'children', allow_duplicate=True),
+             Output('layer-checklist', 'options', allow_duplicate=True),
+             Output('layer-checklist', 'value', allow_duplicate=True)],
+            Input('reset-button', 'n_clicks'),
+            prevent_initial_call=True
+        )
+        def reset_layer_selection(_reset_clicks):
+            """Reload layer data and restore the default all-layers selection."""
+            layer_data_json, options = self._load_layer_data()
             selected_layers = [option['value'] for option in options]
-            return json.dumps(layer_data), options, selected_layers
+            return layer_data_json, options, selected_layers
 
         @self.app.callback(
             Output('main-map', 'figure'),
@@ -184,18 +209,30 @@ class CascadiaDashboard:
 
             # Extract H3 index from clicked point
             try:
-                customdata = click_data['points'][0].get('customdata', [])
-                if customdata:
-                    h3_index = customdata[0]
+                customdata = click_data['points'][0].get('customdata')
+                h3_index = self._extract_h3_index(customdata)
+                if h3_index:
                     return html.Div([
                         html.H5("H3 Cell Information"),
                         html.P(f"H3 Index: {h3_index}"),
                         html.P("Layer values will be displayed here when implemented")
                     ])
-            except:
+            except (KeyError, IndexError, TypeError):
                 pass
 
             return html.P("Click on a hexagon to see details")
+
+    @staticmethod
+    def _extract_h3_index(customdata: Any) -> Optional[str]:
+        """Normalize 1-D (scalar) and 2-D (list) click customdata payloads."""
+        value = customdata
+        while isinstance(value, (list, tuple)):
+            if not value:
+                return None
+            value = value[0]
+        if isinstance(value, str) and value:
+            return value
+        return None
 
     def get_available_layers(self) -> List[str]:
         """Get list of available layer names."""
@@ -267,7 +304,7 @@ class CascadiaDashboard:
                     colorscale=color_scales[i % len(color_scales)],
                     name=layer_name.replace('_', ' ').title(),
                     showscale=True,
-                    customdata=gdf['h3_index'],
+                    customdata=gdf[['h3_index']],
                     hovertemplate=f'{layer_name}: %{{z}}<extra></extra>'
                 ))
 

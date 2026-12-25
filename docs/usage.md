@@ -32,12 +32,14 @@ uv run --no-sync --python 3.15.2 python -m cProfile -s cumulative -m docs.exampl
 
 The `acquire`, `process`, and `integrate` commands accept the sources
 `earthquakes`, `us_states`, and `world_cities`. Unknown names exit with
-status 2. The process command attempts each requested source and exits with
-status 1 if any source fails to produce a table. Acquisition can log failed
-sources and exit successfully. Integration can skip missing processed sources
-or log that no dataset was produced and exit successfully. For those two
-commands, inspect the log and expected outputs before treating the run as
-complete. These example commands use the public USGS feed configured in
+status 2. Each command attempts every requested source and logs each outcome.
+`acquire` exits with status 1 if any requested source fails to download, and
+`process` exits with status 1 if any requested source fails to produce a
+table. `integrate` exits with status 1 when no dataset is produced, for
+example when none of the requested processed tables exist. A run that mixes
+successful and failed sources still exits non-zero, so automation can detect
+partial runs after reading the per-source log lines. These example commands
+use the public USGS feed configured in
 [`src/utils/config.py`](../src/utils/config.py).
 
 ```sh
@@ -48,8 +50,11 @@ uv run --no-sync --python 3.15.2 python cascadia.py integrate --sources earthqua
 
 Acquisition depends on availability and schema compatibility at the upstream
 URL. Acquisition and processing accept `--force` to bypass local reuse. The
-integrator accepts `--metrics` with trusted `name=expression` arguments. It
-logs failed expressions and can continue with the remaining columns.
+integrator accepts `--metrics` with trusted `name=expression` arguments. A
+malformed argument, meaning one without `=` or with an empty name or
+expression, exits with status 2 before integration runs. If a requested metric
+cannot be evaluated, integration aborts: it logs the failure, writes no
+integrated dataset, and the command exits with status 1.
 
 | Surface | Behavior |
 | --- | --- |

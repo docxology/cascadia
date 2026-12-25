@@ -23,9 +23,10 @@ produce a zero; a source whose entire file was skipped may have no column.
 
 `create_visualization_dataset(source_names, ...)` writes
 `integrated_dataset.geojson` under the configured processed-data directory
-when it has a dataset. It returns `None` if no tables can be loaded or the
-merged frame is empty. Call `export_data_layers(dataset)` separately to
-write dashboard layers for eligible `int64` and `float64` columns.
+when it has a dataset. It returns `None` if no tables can be loaded, the
+merged frame is empty, or a requested composite metric cannot be evaluated.
+Call `export_data_layers(dataset)` separately to write dashboard layers for
+eligible `int64` and `float64` columns.
 
 The [synthetic example](../examples/README.md) checks totals and reads the
 exported GeoJSON back without live inputs.

@@ -249,11 +249,74 @@ class TestCascadiaDashboard:
                     for entry in dashboard.app.callback_map.values()
                 )
 
-                load_selection = _find_callback(dashboard, 'load_layer_selection')
-                stored, options, selected = load_selection(1, 1)
+                reset_selection = _find_callback(dashboard, 'reset_layer_selection')
+                stored, options, selected = reset_selection(1)
 
                 assert stored
                 assert {option['value'] for option in options} == {
                     'population', 'infrastructure'
                 }
                 assert set(selected) == {'population', 'infrastructure'}
+
+    def test_update_button_preserves_current_selection(self):
+        """Update View must keep the user's current checklist selection."""
+        dashboard = CascadiaDashboard()
+        gdf = gpd.GeoDataFrame({
+            'h3_index': ['8928308280fffff'],
+            'value': [100],
+            'geometry': [Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])]
+        })
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            layers_dir = Path(tmp_dir) / "layers"
+            layers_dir.mkdir()
+            gdf.to_file(layers_dir / "population_layer.geojson", driver='GeoJSON')
+            gdf.to_file(layers_dir / "infrastructure_layer.geojson", driver='GeoJSON')
+
+            with patch('src.visualization.dashboard.config') as mock_config:
+                mock_config.processed_data_dir = Path(tmp_dir)
+
+                update_selection = _find_callback(dashboard, 'update_layer_selection')
+
+                # Preserve a partial selection.
+                stored, options, selected = update_selection(1, ['infrastructure'])
+                assert stored
+                assert {option['value'] for option in options} == {
+                    'population', 'infrastructure'
+                }
+                assert selected == ['infrastructure']
+
+                # Preserve an explicitly empty selection.
+                _, _, selected = update_selection(2, [])
+                assert selected == []
+
+                # Initial load (no prior selection) selects every layer.
+                _, _, selected = update_selection(3, None)
+                assert set(selected) == {'population', 'infrastructure'}
+
+    def test_click_details_render_full_h3_index(self):
+        """Click details must show the full H3 index for scalar and list payloads."""
+        dashboard = CascadiaDashboard()
+        display_layer_info = _find_callback(dashboard, 'display_layer_info')
+        h3_index = '8928308280fffff'
+
+        for customdata in (h3_index, [h3_index], [[h3_index]]):
+            click_data = {'points': [{'customdata': customdata}]}
+            output = display_layer_info(click_data)
+            assert f"H3 Index: {h3_index}" in str(output)
+
+    def test_map_trace_customdata_contains_full_h3_index(self):
+        """The map trace must carry the full H3 index as 2-D customdata."""
+        dashboard = CascadiaDashboard()
+        h3_index = '8928308280fffff'
+        gdf = gpd.GeoDataFrame({
+            'h3_index': [h3_index],
+            'value': [100],
+            'geometry': [Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])]
+        })
+
+        fig = dashboard.create_map_figure(
+            {'population': json.dumps(gdf.__geo_interface__)}, ['population']
+        )
+
+        assert [list(item) for item in fig.data[0].customdata] == [[h3_index]]

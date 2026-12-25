@@ -90,6 +90,11 @@ def setup_logging(log_level: str = "INFO", log_file: str = None):
     logger = logging.getLogger('cascadia')
     logger.setLevel(getattr(logging, log_level.upper()))
 
+    # Make repeated configuration idempotent
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+
     # Create formatter
     formatter = logging.Formatter(
         '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
