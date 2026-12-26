@@ -1,4 +1,4 @@
-# Verification — compliance-cascadia
+# Verification — cascadia
 
 Run these checks from a clean checkout:
 

@@ -1,4 +1,4 @@
-# API index — compliance-cascadia
+# API index — cascadia
 
 Generated-by-hand starting point; refine with the repository's real public API.
 

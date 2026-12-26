@@ -1,4 +1,4 @@
-# Documentation index — compliance-cascadia
+# Documentation index — cascadia
 
 | Document | Purpose |
 | --- | --- |
