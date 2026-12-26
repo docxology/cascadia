@@ -13,3 +13,7 @@ The [citation metadata](CITATION.cff) identifies the software. The
 [backlog](TODO.md) records open implementation questions.
 
 Licensed under the [MIT License](LICENSE).
+
+## Tests
+
+Run the offline test suite with `uv run pytest tests -q`; see [docs/verification.md](docs/verification.md).
