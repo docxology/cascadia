@@ -6,6 +6,15 @@ All notable changes to `cascadia` are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Count and average point and polygon observations together in each H3 cell.
+  Reprocess cached mixed-source counts and means with `force_reprocess=True`.
+- Report processed-table write failures and preserve the previous CSV and cache.
+- Compute the custom example's risk categories from its environmental readings.
+- Clarify when integration can export a partial dataset and mark CAS-002 through
+  CAS-004 complete in the backlog.
+
 ## [2026.12.29] (planned)
 
 ### Changed

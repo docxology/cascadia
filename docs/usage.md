@@ -32,14 +32,18 @@ uv run --no-sync --python 3.15.2 python -m cProfile -s cumulative -m docs.exampl
 
 The `acquire`, `process`, and `integrate` commands accept the sources
 `earthquakes`, `us_states`, and `world_cities`. Unknown names exit with
-status 2. Each command attempts every requested source and logs each outcome.
-`acquire` exits with status 1 if any requested source fails to download, and
-`process` exits with status 1 if any requested source fails to produce a
-table. `integrate` exits with status 1 when no dataset is produced, for
-example when none of the requested processed tables exist. A run that mixes
-successful and failed sources still exits non-zero, so automation can detect
-partial runs after reading the per-source log lines. These example commands
-use the public USGS feed configured in
+status 2. `acquire` and `process` attempt every requested source and exit
+with status 1 if any source fails, even when other sources succeed. A failed
+processed-table write leaves the previous table and cache record in place.
+
+`integrate` warns about missing processed tables and skips them. It can exit
+with status 0 after exporting a **partial dataset**. For example, if only
+the earthquake table exists, requesting `earthquakes world_cities` can produce
+`earthquakes_value` without a `world_cities_value` column. Check the output
+columns when every source is required. The command exits with status 1 if
+no dataset can be produced, including when all requested tables are missing.
+
+These example commands use the public USGS feed configured in
 [`src/utils/config.py`](../src/utils/config.py).
 
 ```sh
@@ -103,6 +107,6 @@ proxy. Regenerate the state table and any exported layers before reusing them.
 Aggregated earthquake magnitudes are software output values. See the [manuscript's scope](manuscript/03_scope.md)
 and the [backlog](../TODO.md) before treating outputs as measurements.
 
-The [custom-processing example](examples/custom_processing.py) sketches how to
-extend the processor and integrator. Its environmental configuration and
-records must be supplied separately.
+The [custom-processing example](examples/README.md#custom-environmental-processing)
+computes risk categories from a local environmental score or three weighted
+inputs. The earthquake and state tables are optional for that example.

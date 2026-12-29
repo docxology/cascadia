@@ -3,6 +3,8 @@
 import geopandas as gpd
 import pandas as pd
 from pathlib import Path
+from shutil import copymode
+from tempfile import TemporaryDirectory
 from typing import Optional, Dict, Any, List
 import json
 import logging
@@ -185,55 +187,31 @@ class DataProcessor:
             )
             return None
 
-        # Aggregate each supported geometry group separately so mixed
-        # point/polygon sources keep coverage from both groups.
-        point_rows = gdf.geometry.geom_type == 'Point'
-        polygon_rows = gdf.geometry.geom_type.isin(['Polygon', 'MultiPolygon'])
-
-        result_parts = []
-        if point_rows.any():
-            result_parts.append(
-                self.h3_processor.aggregate_points_to_h3(
-                    gdf[point_rows], value_column, aggregation_func
-                )
-            )
-        if polygon_rows.any():
-            result_parts.append(
-                self.h3_processor.aggregate_polygons_to_h3(
-                    gdf[polygon_rows], value_column, aggregation_func
-                )
-            )
-
-        if len(result_parts) == 1:
-            result_df = result_parts[0]
-        else:
-            result_df = pd.concat(result_parts, ignore_index=True)
-            if not result_df.empty:
-                result_df = result_df.groupby(
-                    'h3_index', as_index=False
-                )['value'].agg(aggregation_func)
+        result_df = self.h3_processor.aggregate_to_h3(gdf, value_column, aggregation_func)
 
         if result_df.empty:
             logger.error(f"No H3 cells produced for {data_source_name}")
             return None
 
-        # Save processed data
-        self.save_processed_data(result_df, processed_path)
+        if not self.save_processed_data(result_df, processed_path):
+            return None
 
-        # Update cache
         self.update_cache(data_source_name, cache_path)
 
         logger.info(f"Processed {data_source_name}: {len(result_df)} H3 cells")
         return result_df
 
     def save_processed_data(self, df: pd.DataFrame, file_path: Path) -> bool:
-        """Save processed H3 data to file."""
+        """Replace the processed table only after the complete CSV is written."""
         try:
-            # Ensure parent directory exists
             file_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Save as CSV for H3 data
-            df.to_csv(file_path, index=False)
+            # Stage on the destination filesystem for an atomic replacement.
+            with TemporaryDirectory(dir=file_path.parent) as staging_dir:
+                staged_path = Path(staging_dir) / file_path.name
+                df.to_csv(staged_path, index=False)
+                if file_path.is_file():
+                    copymode(file_path, staged_path)
+                staged_path.replace(file_path)
             return True
 
         except Exception as e:

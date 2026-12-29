@@ -48,72 +48,43 @@ class H3Processor:
         coords = [(lng, lat) for lat, lng in boundary]
         return Polygon(coords)
 
+    def aggregate_to_h3(self, gdf: gpd.GeoDataFrame,
+                        value_column: str,
+                        aggregation_func: str = 'sum') -> pd.DataFrame:
+        """Aggregate each observation once per covered cell, including mixed inputs."""
+        if aggregation_func not in ('sum', 'mean', 'count'):
+            raise ValueError(f"Unsupported aggregation function: {aggregation_func}")
+
+        cells = []
+        for geometry, value in zip(gdf.geometry, gdf[value_column]):
+            if isinstance(geometry, Point):
+                # As in point-only processing, omit points without a reading.
+                cell = self.point_to_h3(geometry.y, geometry.x) if pd.notna(value) else None
+                cells.append(cell)
+            else:
+                cells.append(self.polygon_to_h3_cells(geometry))
+
+        # Explode polygon covers while keeping each point as a single row.
+        # Empty covers have no cell key and are excluded by groupby.
+        observations = pd.DataFrame({
+            'h3_index': cells,
+            'value': gdf[value_column].values,
+        }).explode('h3_index')
+        return observations.groupby('h3_index', as_index=False)['value'].agg(aggregation_func)
+
     def aggregate_points_to_h3(self, gdf: gpd.GeoDataFrame,
                               value_column: str,
                               aggregation_func: str = 'sum') -> pd.DataFrame:
         """Aggregate point data to H3 hexagons."""
-        h3_indices = []
-
-        for _, row in gdf.iterrows():
-            if isinstance(row.geometry, Point):
-                lat, lng = row.geometry.y, row.geometry.x
-                h3_index = self.point_to_h3(lat, lng)
-                h3_indices.append(h3_index)
-            else:
-                h3_indices.append(None)
-
-        result_df = pd.DataFrame({
-            'h3_index': h3_indices,
-            'value': gdf[value_column].values
-        })
-
-        # Remove None values
-        result_df = result_df.dropna()
-
-        # Aggregate by H3 index
-        if aggregation_func == 'sum':
-            aggregated = result_df.groupby('h3_index')['value'].sum().reset_index()
-        elif aggregation_func == 'mean':
-            aggregated = result_df.groupby('h3_index')['value'].mean().reset_index()
-        elif aggregation_func == 'count':
-            aggregated = result_df.groupby('h3_index')['value'].count().reset_index()
-        else:
-            raise ValueError(f"Unsupported aggregation function: {aggregation_func}")
-
-        return aggregated
+        points = gdf[gdf.geometry.geom_type == 'Point']
+        return self.aggregate_to_h3(points, value_column, aggregation_func)
 
     def aggregate_polygons_to_h3(self, gdf: gpd.GeoDataFrame,
                                 value_column: str,
                                 aggregation_func: str = 'sum') -> pd.DataFrame:
         """Aggregate polygon data to H3 hexagons."""
-        h3_data = []
-
-        for _, row in gdf.iterrows():
-            h3_cells = self.polygon_to_h3_cells(row.geometry)
-            value = row[value_column]
-
-            for cell in h3_cells:
-                h3_data.append({
-                    'h3_index': cell,
-                    'value': value
-                })
-
-        result_df = pd.DataFrame(h3_data, columns=['h3_index', 'value'])
-
-        if result_df.empty:
-            return result_df
-
-        # Aggregate by H3 index
-        if aggregation_func == 'sum':
-            aggregated = result_df.groupby('h3_index')['value'].sum().reset_index()
-        elif aggregation_func == 'mean':
-            aggregated = result_df.groupby('h3_index')['value'].mean().reset_index()
-        elif aggregation_func == 'count':
-            aggregated = result_df.groupby('h3_index')['value'].count().reset_index()
-        else:
-            raise ValueError(f"Unsupported aggregation function: {aggregation_func}")
-
-        return aggregated
+        polygons = gdf[gdf.geometry.geom_type.isin(['Polygon', 'MultiPolygon'])]
+        return self.aggregate_to_h3(polygons, value_column, aggregation_func)
 
     def h3_dataframe_to_geodataframe(self, df: pd.DataFrame) -> gpd.GeoDataFrame:
         """Convert H3 dataframe to GeoDataFrame with geometries."""

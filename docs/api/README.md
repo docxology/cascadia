@@ -12,6 +12,16 @@ point and Python modules under `src`.
 | Integration and export | [DataIntegrator](../../src/data/integration.py) loads processed tables, joins their H3 keys, and writes a combined GeoJSON dataset. Its separate `export_data_layers` method returns a mapping from exported column names to GeoJSON paths. |
 | Display | [CascadiaDashboard](../../src/visualization/dashboard.py) discovers `*_layer.geojson` files in the configured processed layers directory. [LayerManager](../../src/visualization/layers.py) provides layer discovery and local layer state. |
 
+## Processing mixed geometries
+
+`H3Processor.aggregate_to_h3(gdf, value_column, aggregation_func="sum")`
+accepts points, polygons and multipolygons. Each non-null reading contributes
+once to each covered cell. For two points valued 2 and 4 and a polygon
+valued 12 in one cell, `count` gives 3, `mean` gives 6 and `sum` gives 18.
+To refresh a cached mixed-source count or mean from an earlier version,
+call `DataProcessor.process_data_source` with the same `aggregation_func`
+and `force_reprocess=True`.
+
 ## Integration defaults
 
 `merge_h3_data(data_frames, how="outer")` expects a mapping from source
