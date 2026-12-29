@@ -2,7 +2,7 @@
 
 All notable changes to `cascadia` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+[Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
@@ -14,6 +14,12 @@ All notable changes to `cascadia` are documented here. The format follows
 - Compute the custom example's risk categories from its environmental readings.
 - Clarify when integration can export a partial dataset and mark CAS-002 through
   CAS-004 complete in the backlog.
+
+## [2026.12.29] (planned)
+
+### Changed
+
+- Adopt calendar versions for development. Keep existing release identifiers.
 
 ## [0.1.0] - 2026-12-26
 
