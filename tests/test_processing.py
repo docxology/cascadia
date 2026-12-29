@@ -7,7 +7,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import geopandas as gpd
-from shapely.geometry import Point
+import h3
+import pandas as pd
+from shapely.geometry import MultiPolygon, Point, Polygon
 
 from src.data.processing import DataProcessor
 from src.utils.config import config
@@ -208,9 +210,11 @@ class TestDataProcessor:
             tmp_path = Path(tmp.name)
 
         try:
-            # Save data
+            # Replacing a private file must preserve its permissions.
+            original_mode = tmp_path.stat().st_mode
             success = processor.save_processed_data(df, tmp_path)
             assert success is True
+            assert tmp_path.stat().st_mode == original_mode
 
             # Load data
             loaded_df = processor.load_processed_data(tmp_path)
@@ -407,3 +411,70 @@ def test_process_data_source_unsupported_geometry_returns_none_without_writing()
         assert result_df is None
         assert not processed_path.exists()
         assert not cache_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("aggregation", "values"),
+    [
+        ("count", (3, 2, 2, 1)),
+        ("mean", (6, 8, 16, 12)),
+        ("sum", (18, 16, 32, 12)),
+    ],
+)
+def test_mixed_cell_aggregates_observations_once(tmp_path, monkeypatch, aggregation, values):
+    """Exercise a shared cell, a point-only cell and both parts of a MultiPolygon."""
+    monkeypatch.setenv("H3_RESOLUTION", "9")
+    monkeypatch.setattr(config, "raw_data_dir", tmp_path)
+    monkeypatch.setattr(config, "cache_dir", tmp_path)
+    monkeypatch.setattr(config, "processed_data_dir", tmp_path / "processed")
+    cells = [
+        h3.latlng_to_cell(lat, lng, 9)
+        for lat, lng in [(47.61, -122.33), (45.52, -122.68), (44.05, -123.08), (47.25, -122.44)]
+    ]
+    shared, points, polygons, island = cells
+
+    def sample(cell, offset=0):
+        lat, lng = h3.cell_to_latlng(cell)
+        return Point(lng + offset, lat)
+
+    def footprint(cell):
+        return Polygon((lng, lat) for lat, lng in h3.cell_to_boundary(cell))
+
+    # Distinct nearby readings survive geometry deduplication. A missing
+    # reading must contribute neither a count nor weight to the mean.
+    observations = gpd.GeoDataFrame(
+        {"density": [2, 4, None, 12, 6, 10, 12, 20, 99]},
+        geometry=[
+            sample(shared), sample(shared, 0.0001), sample(shared, -0.0001),
+            footprint(shared),
+            sample(points), sample(points, 0.0001),
+            MultiPolygon([footprint(polygons), footprint(island)]),
+            sample(polygons).buffer(0.0004),
+            sample(shared, 0.0003).buffer(0.00005),  # Contains no cell center.
+        ],
+        crs="EPSG:4326",
+    )
+    config.get_raw_data_path("us_states").write_text(observations.to_json())
+
+    result = DataProcessor().process_data_source("us_states", aggregation_func=aggregation)
+
+    assert result is not None
+    saved = pd.read_csv(config.get_processed_data_path("us_states"))
+    expected = dict(zip(cells, values, strict=True))
+    for table in (result, saved):
+        assert table["h3_index"].is_unique
+        assert table.set_index("h3_index")["value"].to_dict() == expected
+
+
+def test_failed_csv_encoding_preserves_previous_table(tmp_path):
+    path = tmp_path / "readings_processed.h3"
+    previous = b"h3_index,value\n8928308280fffff,7\n"
+    path.write_bytes(previous)
+    # An unpaired surrogate raises during UTF-8 serialization after opening the file.
+    invalid = pd.DataFrame(
+        {"h3_index": ["8928308280fffff"], "value": ["\ud800"]}, dtype=object
+    )
+
+    assert DataProcessor().save_processed_data(invalid, path) is False
+    assert path.read_bytes() == previous
+    assert list(tmp_path.iterdir()) == [path]

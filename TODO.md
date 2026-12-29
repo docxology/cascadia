@@ -1,11 +1,13 @@
 # cascadia — canonical backlog
 
-Open project work. Git history records completed changes.
+See the [open issues](https://github.com/docxology/cascadia/issues) for current work.
 
-## Workflowz review — 2026-11-10
+## Completed from the 2026-11-10 review
 
-- [ ] **CAS-002 (P1): Make composite-metric failures observable instead of silently returning partial data.** Evidence: `src/data/integration.py:70-77` catches every exception from `df.eval`, logs it, and continues; `src/data/integration.py:126-142` then writes and returns the dataset. Outcome: `create_composite_metrics` raises a contextual exception (or returns an explicit per-metric failure result consumed by its caller), and `create_visualization_dataset` does not report a successful export when a requested metric is absent. Acceptance probe: `uv run pytest tests/test_integration.py -k composite` (add a case requesting `missing = no_such_column + 1`); expected: the new test passes by observing the documented exception/result, and no success path claims the missing metric was created. Dependencies/constraints: preserve valid independent metrics; update the CLI/caller contract if it currently relies on best-effort behavior.
+- [x] **CAS-002** — Failed composite metrics raise `CompositeMetricError` and stop the integrated export.
+- [x] **CAS-003** — Restoring layer state converts saved file paths back to `Path` objects.
+- [x] **CAS-004** — Combined layers retain each distinct `(layer, h3_index)` pair.
 
-- [ ] **CAS-003 (P1): Stop state restoration from breaking later layer reads.** Evidence: `src/visualization/layers.py:156-163` serializes metadata with `default=str`, while `src/visualization/layers.py:181-185` restores it unchanged; `src/visualization/layers.py:104-106` subsequently passes `metadata['file_path']` to `gpd.read_file`, and `src/visualization/layers.py:227` calls `.exists()` on it. Outcome: round-tripped metadata restores `file_path` as a `Path` (or all consumers consistently coerce it), so saved active layers remain readable and validatable. Acceptance probe: `uv run pytest tests/test_layers.py -k state` (add a temp-directory save/load/get-layer-data/validate round trip using a small real GeoJSON fixture); expected: the test passes with successful data loading and no `'str' object has no attribute exists'` failure. Dependencies/constraints: keep JSON paths portable strings on disk and handle old state files during loading.
-
-- [ ] **CAS-004 (P2): Preserve layer identity when combining active layers.** Evidence: `src/visualization/layers.py:121-134` adds the layer name, concatenates layers, then drops every duplicate `h3_index` after the first, discarding other active layers' values. Outcome: combined output retains one record per `(layer_name, h3_index)` (or an explicitly documented wide aggregate), rather than arbitrary first-layer-wins data. Acceptance probe: `uv run pytest tests/test_layers.py -k combined` (add two active layers sharing one H3 index with different values); expected: the test passes and both layer/value pairs remain observable. Dependencies/constraints: inspect dashboard consumers before selecting long versus wide output; keep the existing empty-active-layer `None` contract unless separately migrated.
+The original reports are [#20](https://github.com/docxology/cascadia/issues/20),
+[#21](https://github.com/docxology/cascadia/issues/21) and
+[#22](https://github.com/docxology/cascadia/issues/22).
