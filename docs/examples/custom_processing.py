@@ -11,18 +11,27 @@ from pathlib import Path
 import pandas as pd
 import geopandas as gpd
 
-# Add the checkout root so src is importable.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+# Add the checkout root when running this file directly.
+if __name__ == '__main__' and __spec__ is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.data.processing import DataProcessor
 from src.data.integration import DataIntegrator
 from src.utils.config import config
 from src.utils.h3_utils import H3Processor
 
+
+RISK_WEIGHTS = {
+    'air_quality': 0.4,
+    'water_quality': 0.3,
+    'soil_contamination': 0.3,
+}
+
+
 class CustomDataProcessor(DataProcessor):
     """Extended data processor with custom logic."""
 
-    def process_environmental_data(self, source_name: str) -> pd.DataFrame:
+    def process_environmental_data(self, source_name: str) -> pd.DataFrame | None:
         """Custom processing for environmental data with specialized logic."""
         print(f"Processing environmental data: {source_name}")
 
@@ -30,16 +39,14 @@ class CustomDataProcessor(DataProcessor):
         raw_path = config.get_raw_data_path(source_name, 'geojson')
         gdf = self.load_geospatial_data(raw_path)
 
-        if gdf is None:
+        if gdf is None or 'environmental_score' not in gdf:
             return None
 
-        # Custom environmental data cleaning
         gdf = self.clean_environmental_data(gdf)
+        if gdf.empty:
+            return None
 
-        # Custom H3 aggregation with environmental weighting
-        h3_df = self.aggregate_environmental_to_h3(gdf, 'environmental_score')
-
-        return h3_df
+        return self.aggregate_environmental_to_h3(gdf, 'environmental_score')
 
     def clean_environmental_data(self, gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         """Custom cleaning logic for environmental data."""
@@ -66,71 +73,42 @@ class CustomDataProcessor(DataProcessor):
     def aggregate_environmental_to_h3(self, gdf: gpd.GeoDataFrame,
                                     value_column: str) -> pd.DataFrame:
         """Custom H3 aggregation for environmental data."""
-        # Use higher resolution for environmental data
-        original_resolution = self.h3_processor.resolution
-        self.h3_processor.resolution = 11  # Higher resolution for precision
+        return H3Processor(resolution=11).aggregate_to_h3(gdf, value_column, 'mean')
 
-        try:
-            if gdf.geometry.iloc[0].geom_type == 'Point':
-                result_df = self.h3_processor.aggregate_points_to_h3(
-                    gdf, value_column, 'mean'  # Use mean for environmental averaging
-                )
-            else:
-                result_df = self.h3_processor.aggregate_polygons_to_h3(
-                    gdf, value_column, 'mean'
-                )
-
-            return result_df
-
-        finally:
-            # Restore original resolution
-            self.h3_processor.resolution = original_resolution
 
 class CustomIntegrator(DataIntegrator):
     """Extended integrator with custom analysis methods."""
 
-    def create_environmental_risk_index(self, sources: list) -> gpd.GeoDataFrame:
-        """Create a composite environmental risk index."""
+    def create_environmental_risk_index(
+        self, env_data: dict[str, pd.DataFrame]
+    ) -> gpd.GeoDataFrame | None:
+        """Classify a supplied score or a weighted set of three environmental factors."""
         print("Creating environmental risk index...")
-
-        # Load processed environmental data
-        env_data = {}
-        for source in sources:
-            if 'environmental' in source.lower():
-                env_data.update(self.load_processed_sources([source]))
-
-        if not env_data:
-            print("No environmental data found")
+        if set(env_data) == {'environmental'}:
+            weights = {'environmental': 1.0}
+        elif set(env_data) == set(RISK_WEIGHTS):
+            weights = RISK_WEIGHTS
+        else:
+            print("Supply an environmental score or all three risk factors")
             return None
 
-        # Create risk index: weighted combination of environmental factors
-        risk_weights = {
-            'air_quality': 0.4,
-            'water_quality': 0.3,
-            'soil_contamination': 0.3
-        }
+        # A missing factor is unknown risk. Only classify cells with every reading.
+        tables = {name: table.dropna(subset=['value']) for name, table in env_data.items()}
+        merged_df = self.merge_h3_data(tables, how='inner')
+        if merged_df.empty:
+            print("No cells have all required environmental readings")
+            return None
 
-        # Merge environmental datasets
-        merged_df = self.merge_h3_data(env_data)
-
-        # Calculate risk index
-        risk_expression = ' + '.join([
-            f"{weight} * {col}" for col, weight in risk_weights.items()
-            if col in merged_df.columns
-        ])
-
-        if risk_expression:
-            merged_df['environmental_risk_index'] = merged_df.eval(risk_expression)
-            merged_df['risk_category'] = pd.cut(
-                merged_df['environmental_risk_index'],
-                bins=[0, 25, 50, 75, 100],
-                labels=['Low', 'Moderate', 'High', 'Critical']
-            )
-
-        # Convert to GeoDataFrame
-        gdf = self.h3_processor.h3_dataframe_to_geodataframe(merged_df)
-
-        return gdf
+        merged_df['environmental_risk_index'] = sum(
+            weight * merged_df[f'{name}_value'] for name, weight in weights.items()
+        )
+        merged_df['risk_category'] = pd.cut(
+            merged_df['environmental_risk_index'],
+            bins=[0, 25, 50, 75, 100],
+            labels=['Low', 'Moderate', 'High', 'Critical'],
+            include_lowest=True,
+        )
+        return self.h3_processor.h3_dataframe_to_geodataframe(merged_df)
 
     def analyze_spatial_patterns(self, integrated_data: gpd.GeoDataFrame):
         """Analyze spatial patterns in the data."""
@@ -164,37 +142,41 @@ def custom_workflow_example():
     print("🔬 Custom Cascadia Processing Example")
     print("=" * 50)
 
-    # Initialize custom processor
     custom_processor = CustomDataProcessor()
-
-    # Process environmental data with custom logic
-    print("\n🌿 Processing environmental data...")
-    env_df = custom_processor.process_environmental_data('environmental')
-
-    if env_df is not None:
-        print(f"✓ Environmental data processed: {len(env_df)} H3 cells")
-        print(f"  Mean environmental score: {env_df['value'].mean():.2f}")
-        print(f"  Score range: {env_df['value'].min():.2f} - {env_df['value'].max():.2f}")
-    else:
-        print("✗ Environmental data processing failed")
-        return
-
-    # Custom integration
-    print("\n🔗 Custom integration...")
     custom_integrator = CustomIntegrator()
 
-    sources = ['earthquakes', 'us_states']
-    integrated_data = custom_integrator.create_visualization_dataset(sources)
+    print("\n🌿 Processing environmental data...")
+    # A single precomputed score and the three raw factors are alternative inputs.
+    if config.get_raw_data_path('environmental').is_file():
+        environmental_sources = ['environmental']
+    else:
+        environmental_sources = list(RISK_WEIGHTS)
+    env_data = {}
+    for source in environmental_sources:
+        env_df = custom_processor.process_environmental_data(source)
+        if env_df is None or env_df.empty:
+            print(f"✗ No usable environmental readings for {source}")
+            return
+        env_data[source] = env_df
+        print(f"✓ {source} processed: {len(env_df)} H3 cells")
+        print(f"  Mean environmental score: {env_df['value'].mean():.2f}")
+        print(f"  Score range: {env_df['value'].min():.2f} - {env_df['value'].max():.2f}")
 
+    risk_data = custom_integrator.create_environmental_risk_index(env_data)
+    if risk_data is not None:
+        print("✓ Environmental risk index created")
+        print(f"  Risk categories: {risk_data['risk_category'].value_counts().to_dict()}")
+
+    # The separate spatial analysis is optional and uses standard processed tables.
+    sources = ['earthquakes', 'us_states']
+    if not any(config.get_processed_data_path(source).is_file() for source in sources):
+        print("Skipping spatial analysis without processed earthquake or state data")
+        return
+
+    print("\n🔗 Custom integration...")
+    integrated_data = custom_integrator.create_visualization_dataset(sources)
     if integrated_data is not None:
         print(f"✓ Custom integration complete: {len(integrated_data)} features")
-
-        # Create environmental risk index
-        risk_data = custom_integrator.create_environmental_risk_index(sources)
-
-        if risk_data is not None:
-            print("✓ Environmental risk index created")
-            print(f"  Risk categories: {risk_data['risk_category'].value_counts().to_dict()}")
 
         # Analyze spatial patterns
         patterns = custom_integrator.analyze_spatial_patterns(integrated_data)
