@@ -186,7 +186,7 @@ class DataIntegrator:
                 'std': float(integrated_df[column].std()),
                 'min': float(integrated_df[column].min()),
                 'max': float(integrated_df[column].max()),
-                'non_zero_count': int((integrated_df[column] != 0).sum())
+                'non_zero_count': int(integrated_df[column].dropna().ne(0).sum())
             }
 
         return summary

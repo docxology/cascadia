@@ -288,6 +288,14 @@ class TestDataIntegrator:
         assert summary['summary_stats']['value1']['min'] == 100
         assert summary['summary_stats']['value1']['max'] == 200
 
+    def test_get_data_summary_counts_only_present_nonzero_values(self):
+        frame = pd.DataFrame({'value': [0.0, 2.0, float('nan'), -3.0]})
+
+        summary = DataIntegrator().get_data_summary(frame)
+
+        assert summary['total_h3_cells'] == 4
+        assert summary['summary_stats']['value']['non_zero_count'] == 2
+
     def test_export_data_layers(self):
         """Test exporting data layers."""
         integrator = DataIntegrator()
